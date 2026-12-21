@@ -1,0 +1,66 @@
+# Local development infrastructure. App processes (Django, worker, Vite) run on the host.
+# Credentials here are throwaway local-dev defaults; real secrets live only in the untracked .env.
+name: adgen
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: adgen
+      POSTGRES_PASSWORD: adgen
+      POSTGRES_DB: adgen
+    ports: ["127.0.0.1:5432:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U adgen"]
+      interval: 5s
+      retries: 20
+
+  redis:
+    image: redis:7.4
+    ports: ["127.0.0.1:6379:6379"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 20
+
+  rabbitmq:
+    image: rabbitmq:3.13-management
+    environment:
+      RABBITMQ_DEFAULT_USER: adgen
+      RABBITMQ_DEFAULT_PASS: adgen
+    ports: ["127.0.0.1:5672:5672", "127.0.0.1:15672:15672"]
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 20
+
+  temporal:
+    image: temporalio/auto-setup:1.27.2
+    depends_on:
+      postgres: {condition: service_healthy}
+    environment:
+      DB: postgres12
+      DB_PORT: 5432
+      POSTGRES_USER: adgen
+      POSTGRES_PWD: adgen
+      POSTGRES_SEEDS: postgres
+    ports: ["127.0.0.1:7233:7233"]
+
+  temporal-ui:
+    image: temporalio/ui:2.36.0
+    depends_on: [temporal]
+    environment:
+      TEMPORAL_ADDRESS: temporal:7233
+      TEMPORAL_CORS_ORIGINS: http://localhost:5173
+    ports: ["127.0.0.1:8080:8080"]
+
+  azurite:
+    image: mcr.microsoft.com/azure-storage/azurite:3.37.0
+    command: azurite-blob --blobHost 0.0.0.0 --blobPort 10000 --loose --skipApiVersionCheck
+    ports: ["127.0.0.1:10000:10000"]
+    volumes: [azurite:/data]
+
+volumes:
+  pgdata:
+  azurite:
